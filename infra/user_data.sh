@@ -1,5 +1,3 @@
-#!/bin/bash
-# Runs once, as root, the first time each node boots.
 set -euxo pipefail
 
 apt-get update
