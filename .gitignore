@@ -1,0 +1,25 @@
+# terraform state files
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+
+# Keys
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Training data and outputs
+input.txt
+checkpoints/
+
+# IDE
+.idea/
+.DS_Store
