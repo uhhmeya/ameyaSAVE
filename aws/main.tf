@@ -38,14 +38,32 @@ data "aws_ami" "ubuntu" {
   }
 }
 
+# the default subnet in our AZ, so we can hand out fixed private IPs
+data "aws_subnet" "default" {
+  availability_zone = "us-east-1a"
+  default_for_az    = true
+}
+
+locals {
+  num_nodes   = 5
+  node_ips    = [for i in range(local.num_nodes) : cidrhost(data.aws_subnet.default.cidr_block, 10 + i)]
+  master_addr = local.node_ips[0]  # node 0 is the rendezvous point
+}
+
 resource "aws_instance" "node" {
-  count                  = 5
+  count                  = local.num_nodes
   ami                    = data.aws_ami.ubuntu.id
   instance_type          = "c7i.large"
   availability_zone      = "us-east-1a"
+  subnet_id              = data.aws_subnet.default.id
+  private_ip             = local.node_ips[count.index]
   vpc_security_group_ids = [aws_security_group.nodes.id]
   key_name               = aws_key_pair.main.key_name
-  user_data              = file("${path.module}/Fboot.sh")
+  user_data = templatefile("${path.module}/Fboot.sh", {
+    node_rank   = count.index
+    num_nodes   = local.num_nodes
+    master_addr = local.master_addr
+  })
 
   instance_market_options {
     market_type = "spot"
@@ -61,5 +79,5 @@ output "public_ips" {
 }
 
 output "master_addr" {
-  value = aws_instance.node[0].private_ip
+  value = local.master_addr
 }
