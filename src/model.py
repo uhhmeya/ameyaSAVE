@@ -35,7 +35,7 @@ def make_tokenizer(text):
 
 
 # weights
-def init_params(vocab_size):
+def init_weights(vocab_size):
     """Random starting weights. Same torch seed -> same weights on every node."""
     d = EMBED_DIM
 
@@ -65,12 +65,12 @@ def init_params(vocab_size):
         "final_norm_w": ones(d), "final_norm_b": zeros(d),
         "out_w": weight(vocab_size, d), "out_b": zeros(vocab_size),
     }
-def parameters(params):
+def parameters(weights):
     """Every weight tensor in one flat list, always in the same order."""
-    tensors = [params["char_emb"], params["pos_emb"]]
-    for layer in params["layers"]:
+    tensors = [weights["char_emb"], weights["pos_emb"]]
+    for layer in weights["layers"]:
         tensors.extend(layer.values())
-    tensors += [params["final_norm_w"], params["final_norm_b"], params["out_w"], params["out_b"]]
+    tensors += [weights["final_norm_w"], weights["final_norm_b"], weights["out_w"], weights["out_b"]]
     return tensors
 
 
@@ -85,25 +85,25 @@ def attention(x, p):
     return F.linear(out, p["proj_w"], p["proj_b"])
 def feed_forward(x, p):
     return F.linear(F.gelu(F.linear(x, p["ff1_w"], p["ff1_b"])), p["ff2_w"], p["ff2_b"])
-def forward(params, ids):
+def forward(weights, ids):
     """ids (batch, length) -> scores (batch, length, vocab_size) for the next character."""
     length = ids.shape[1]
-    x = F.embedding(ids, params["char_emb"]) + params["pos_emb"][:length]
-    for p in params["layers"]:
+    x = F.embedding(ids, weights["char_emb"]) + weights["pos_emb"][:length]
+    for p in weights["layers"]:
         x = x + attention(F.layer_norm(x, (EMBED_DIM,), p["norm1_w"], p["norm1_b"]), p)
         x = x + feed_forward(F.layer_norm(x, (EMBED_DIM,), p["norm2_w"], p["norm2_b"]), p)
-    x = F.layer_norm(x, (EMBED_DIM,), params["final_norm_w"], params["final_norm_b"])
-    return F.linear(x, params["out_w"], params["out_b"])
-def compute_loss(params, inputs, targets):
-    scores = forward(params, inputs)
+    x = F.layer_norm(x, (EMBED_DIM,), weights["final_norm_w"], weights["final_norm_b"])
+    return F.linear(x, weights["out_w"], weights["out_b"])
+def compute_loss(weights, inputs, targets):
+    scores = forward(weights, inputs)
     return F.cross_entropy(scores.flatten(0, 1), targets.flatten())
-def make_optimizer(params):
-    return torch.optim.AdamW(parameters(params), lr=LEARNING_RATE)
+def make_optimizer(weights):
+    return torch.optim.AdamW(parameters(weights), lr=LEARNING_RATE)
 @torch.no_grad()
-def generate(params, decode, num_chars):
+def generate(weights, decode, num_chars):
     ids = torch.zeros((1, 1), dtype=torch.long)  # start from character 0, a newline
     for _ in range(num_chars):
-        scores = forward(params, ids[:, -CONTEXT_LEN:])
+        scores = forward(weights, ids[:, -CONTEXT_LEN:])
         probs = F.softmax(scores[:, -1, :], dim=-1)
         next_id = torch.multinomial(probs, num_samples=1)
         ids = torch.cat([ids, next_id], dim=1)

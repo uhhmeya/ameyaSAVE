@@ -23,3 +23,6 @@ checkpoints/
 # IDE
 .idea/
 .DS_Store
+
+# dooby.py output from each EC2
+logs/
