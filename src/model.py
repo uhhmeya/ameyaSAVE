@@ -13,8 +13,6 @@ NUM_HEADS = 4
 NUM_LAYERS = 4
 LEARNING_RATE = 3e-4
 
-
-# data
 def load_text():
     if not os.path.exists(DATA_FILE):
         print("downloading Shakespeare...")
@@ -34,9 +32,7 @@ def make_tokenizer(text):
     return encode, decode, len(chars)
 
 
-# weights
 def init_weights(vocab_size):
-    """Random starting weights. Same torch seed -> same weights on every node."""
     d = EMBED_DIM
 
     def weight(*shape):
@@ -66,7 +62,6 @@ def init_weights(vocab_size):
         "out_w": weight(vocab_size, d), "out_b": zeros(vocab_size),
     }
 def parameters(weights):
-    """Every weight tensor in one flat list, always in the same order."""
     tensors = [weights["char_emb"], weights["pos_emb"]]
     for layer in weights["layers"]:
         tensors.extend(layer.values())
@@ -74,19 +69,16 @@ def parameters(weights):
     return tensors
 
 
-# model
 def attention(x, p):
-    """Each position gathers information from itself and earlier positions."""
     batch, length, d = x.shape
     q, k, v = F.linear(x, p["qkv_w"], p["qkv_b"]).split(d, dim=-1)
     q, k, v = (t.view(batch, length, NUM_HEADS, d // NUM_HEADS).transpose(1, 2) for t in (q, k, v))
-    out = F.scaled_dot_product_attention(q, k, v, is_causal=True)  # causal = no peeking ahead
+    out = F.scaled_dot_product_attention(q, k, v, is_causal=True)
     out = out.transpose(1, 2).reshape(batch, length, d)
     return F.linear(out, p["proj_w"], p["proj_b"])
 def feed_forward(x, p):
     return F.linear(F.gelu(F.linear(x, p["ff1_w"], p["ff1_b"])), p["ff2_w"], p["ff2_b"])
 def forward(weights, ids):
-    """ids (batch, length) -> scores (batch, length, vocab_size) for the next character."""
     length = ids.shape[1]
     x = F.embedding(ids, weights["char_emb"]) + weights["pos_emb"][:length]
     for p in weights["layers"]:
@@ -101,7 +93,7 @@ def make_optimizer(weights):
     return torch.optim.AdamW(parameters(weights), lr=LEARNING_RATE)
 @torch.no_grad()
 def generate(weights, decode, num_chars):
-    ids = torch.zeros((1, 1), dtype=torch.long)  # start from character 0, a newline
+    ids = torch.zeros((1, 1), dtype=torch.long)
     for _ in range(num_chars):
         scores = forward(weights, ids[:, -CONTEXT_LEN:])
         probs = F.softmax(scores[:, -1, :], dim=-1)

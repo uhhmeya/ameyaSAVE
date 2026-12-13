@@ -1,21 +1,24 @@
+import json
+import socket
 import sys
 import time
 import torch
 import model
-import report
 
-def get_batch(data):
-    batch_size = 32
-    starts = torch.randint(len(data) - model.CONTEXT_LEN - 1, (batch_size,))
-    inputs = torch.stack([data[s : s + model.CONTEXT_LEN] for s in starts])
-    targets = torch.stack([data[s + 1 : s + model.CONTEXT_LEN + 1] for s in starts])
-    return inputs, targets
+node_id = int(sys.argv[1])
+connection = socket.create_connection(("127.0.0.1", 9999))
 
 @torch.no_grad()
 def get_loss(weights, data):
     num_batches = 20
     losses = [model.compute_loss(weights, *get_batch(data)).item() for _ in range(num_batches)]
     return sum(losses) / len(losses)
+def get_batch(data):
+    batch_size = 32
+    starts = torch.randint(len(data) - model.CONTEXT_LEN - 1, (batch_size,))
+    inputs = torch.stack([data[s : s + model.CONTEXT_LEN] for s in starts])
+    targets = torch.stack([data[s + 1 : s + model.CONTEXT_LEN + 1] for s in starts])
+    return inputs, targets
 def train(weights, train_data):
 
     steps = 3000
@@ -28,25 +31,19 @@ def train(weights, train_data):
         loss.backward()
         optimizer.step()
 
-        if step % 500 == 0:
-            report.say(f"step {step}/{steps} | loss {loss.item():.3f}")
+def xprint(text):
+    connection.sendall((json.dumps({"node": node_id, "msg": str(text)}) + "\n").encode())
 
 
 def main():
 
-    node_id = int(sys.argv[1])
-    report.connect(node_id)
-    report.say("started")
-
-    # all nodes get same data
     text = model.load_text()
     encode, decode, num_distinct_chars = model.make_tokenizer(text)
     data = torch.tensor(encode(text), dtype=torch.long)
     split = int(0.9 * len(data))
-    train_data = data[:split] # first 90%
-    val_data = data[split:] # last 10%
+    train_data = data[:split]
+    val_data = data[split:]
 
-    # each node gets different weights
     torch.manual_seed(node_id)
     weights = model.init_weights(num_distinct_chars)
 
@@ -57,9 +54,8 @@ def main():
     train_loss = get_loss(weights, train_data)
     val_loss = get_loss(weights, val_data)
 
-    report.say("training complete")
-    report.say(f"train loss {train_loss:.3f} | val loss {val_loss:.3f} | {elapsed:.0f}s")
-    report.say(model.generate(weights, decode, 500))
+    xprint(f"train loss {train_loss:.3f} | val loss {val_loss:.3f} | {elapsed:.0f}s")
+    xprint(model.generate(weights, decode, 500))
 
 
 if __name__ == "__main__":
