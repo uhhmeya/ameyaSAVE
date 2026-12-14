@@ -58,12 +58,6 @@ resource "aws_instance" "node" {
   private_ip             = local.node_ips[count.index]
   vpc_security_group_ids = [aws_security_group.nodes.id]
   key_name               = aws_key_pair.main.key_name
-  user_data_replace_on_change = true  # editing Fboot.sh rebuilds the EC2s
-  user_data = templatefile("${path.module}/Fboot.sh", {
-    node_id   = count.index
-    num_nodes   = local.num_nodes
-    master_addr = local.master_addr
-  })
 
   instance_market_options {
     market_type = "spot"

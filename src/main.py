@@ -1,4 +1,3 @@
-import json
 import socket
 import sys
 import time
@@ -31,10 +30,6 @@ def train(weights, train_data):
         loss.backward()
         optimizer.step()
 
-def xprint(text):
-    connection.sendall((json.dumps({"node": node_id, "msg": str(text)}) + "\n").encode())
-
-
 def main():
 
     text = model.load_text()
@@ -54,9 +49,8 @@ def main():
     train_loss = get_loss(weights, train_data)
     val_loss = get_loss(weights, val_data)
 
-    xprint(f"train loss {train_loss:.3f} | val loss {val_loss:.3f} | {elapsed:.0f}s")
-    xprint(model.generate(weights, decode, 500))
-
+    connection.sendall(f"node {node_id}: train loss {train_loss:.3f} | val loss {val_loss:.3f} | {elapsed:.0f}s\n".encode())
+    connection.sendall(f"{model.generate(weights, decode, 500)}\n".encode())
 
 if __name__ == "__main__":
     main()
