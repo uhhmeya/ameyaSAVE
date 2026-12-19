@@ -3,23 +3,23 @@ import os
 import subprocess
 import time
 
-import src.server as dooby_server
+import src.relay as relay
 
 
 TF = ["terraform", f"-chdir={ os.path.dirname(os.path.abspath(__file__))}/aws"]
 
 
-def run_main(node_id, ip, master):
+def run_main(id, ip, leader):
     return subprocess.Popen([
         "ssh", "-i", "~/.ssh/ameyasave",
         "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
-        "-R", f"{dooby_server.PORT}:localhost:{dooby_server.PORT}",
+        "-R", f"{relay.PORT}:localhost:{relay.PORT}",
         f"ubuntu@{ip}",
         "sudo apt-get update -q && sudo apt-get install -yq python3-venv git && "
         "python3 -m venv ~/venv && "
         "~/venv/bin/pip install -q torch --index-url https://download.pytorch.org/whl/cpu && "
         "git clone -q https://github.com/uhhmeya/ameyaSAVE.git ~/ameyaSAVE && "
-        f"cd ~/ameyaSAVE && exec ~/venv/bin/python -u src/main.py {node_id} {master}",
+        f"cd ~/ameyaSAVE && exec ~/venv/bin/python -u src/main.py {id} {leader}",
     ])
 
 def main():
@@ -30,8 +30,8 @@ def main():
         subprocess.run([*TF, "apply", "-auto-approve", "-input=false"], check=True)
 
         ips = json.loads(subprocess.run([*TF,"output", "-json", "public_ips"], check=True, capture_output=True,).stdout)
-        leader = json.loads(subprocess.run([*TF,"output", "-json", "master"], check=True, capture_output=True,).stdout)
-        dooby_server.start()
+        leader = json.loads(subprocess.run([*TF,"output", "-json", "leader"], check=True, capture_output=True,).stdout)
+        relay.start()
 
         runs = []
         for id, ip in enumerate(ips):

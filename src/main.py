@@ -5,10 +5,10 @@ import torch
 import torch.distributed as dist
 import model
 
-node_id = int(sys.argv[1])
+id = int(sys.argv[1])
 num_nodes = 5
-master = sys.argv[2]
-connection = socket.create_connection(("127.0.0.1", 9999))
+leader = sys.argv[2]
+relay = socket.create_connection(("127.0.0.1", 9999))
 
 @torch.no_grad()
 def get_loss(weights, data):
@@ -37,19 +37,18 @@ def train(weights, train_data):
         optimizer.step()
 
 def main():
-
-    dist.init_process_group("gloo", init_method=f"tcp://{master}:29500", rank=node_id, world_size=num_nodes)
+    dist.init_process_group("gloo", init_method=f"tcp://{leader}:29500", rank=id, world_size=num_nodes)
 
     text = model.load_text()
-    encode, decode, num_distinct_chars = model.make_tokenizer(text)
+    encode, decode, num_chars = model.make_tokenizer(text)
     data = torch.tensor(encode(text), dtype=torch.long)
-    split = int(0.9 * len(data))
-    train_data = data[:split]
-    val_data = data[split:]
+    spl = int(0.9 * len(data))
+    train_data = data[:spl]
+    val_data = data[spl:]
 
     torch.manual_seed(0)
-    weights = model.init_weights(num_distinct_chars)
-    torch.manual_seed(node_id)
+    weights = model.init_weights(num_chars)
+    torch.manual_seed(id)
 
     start = time.time()
     train(weights, train_data)
@@ -59,8 +58,8 @@ def main():
     val_loss = get_loss(weights, val_data)
     checksum = sum(p.sum().item() for p in model.parameters(weights))
 
-    connection.sendall(f"node {node_id}: train loss {train_loss:.3f} | val loss {val_loss:.3f} | {elapsed:.0f}s | checksum {checksum:.6f}\n".encode())
-    connection.sendall(f"{model.generate(weights, decode, 500)}\n".encode())
+    relay.sendall(f"node {id}: train loss {train_loss:.3f} | val loss {val_loss:.3f} | {elapsed:.0f}s | checksum {checksum:.6f}\n".encode())
+    relay.sendall(f"{model.generate(weights, decode, 500)}\n".encode())
 
     dist.destroy_process_group()
 

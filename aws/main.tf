@@ -46,7 +46,7 @@ data "aws_subnet" "default" {
 locals {
   num_nodes   = 5
   node_ips    = [for i in range(local.num_nodes) : cidrhost(data.aws_subnet.default.cidr_block, 10 + i)]
-  master      = local.node_ips[0]
+  leader      = local.node_ips[0]
 }
 
 resource "aws_instance" "node" {
@@ -88,6 +88,6 @@ output "public_ips" {
   value = aws_instance.node[*].public_ip
 }
 
-output "master" {
-  value = local.master
+output "leader" {
+  value = local.leader
 }
