@@ -46,7 +46,7 @@ data "aws_subnet" "default" {
 locals {
   num_nodes   = 5
   node_ips    = [for i in range(local.num_nodes) : cidrhost(data.aws_subnet.default.cidr_block, 10 + i)]
-  master_addr = local.node_ips[0]  # node 0 is the rendezvous point
+  master      = local.node_ips[0]
 }
 
 resource "aws_instance" "node" {
@@ -59,6 +59,10 @@ resource "aws_instance" "node" {
   vpc_security_group_ids = [aws_security_group.nodes.id]
   key_name               = aws_key_pair.main.key_name
 
+  # auto shutdown
+  instance_initiated_shutdown_behavior = "terminate"
+  user_data                            = "#!/bin/bash\nshutdown -h +25"
+
   instance_market_options {
     market_type = "spot"
   }
@@ -66,12 +70,24 @@ resource "aws_instance" "node" {
   root_block_device {
     volume_size = 30
   }
+
+  # apply only returns once sshd is up and first-boot setup is finished
+  provisioner "remote-exec" {
+    inline = ["cloud-init status --wait"]
+    connection {
+      type        = "ssh"
+      host        = self.public_ip
+      user        = "ubuntu"
+      private_key = file(pathexpand("~/.ssh/ameyasave"))
+      timeout     = "5m"
+    }
+  }
 }
 
 output "public_ips" {
   value = aws_instance.node[*].public_ip
 }
 
-output "master_addr" {
-  value = local.master_addr
+output "master" {
+  value = local.master
 }

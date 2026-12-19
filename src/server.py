@@ -17,7 +17,6 @@ def start():
     listener = socket.create_server(("127.0.0.1", PORT))
     threading.Thread(target=accept_nodes, args=(listener,), daemon=True).start()
 
-
 if __name__ == "__main__":
     start()
     while True:

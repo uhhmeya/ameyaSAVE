@@ -1,51 +1,48 @@
 import json
 import os
-import signal
 import subprocess
 import time
 
-import src.server as server
-
-_20min = 20 * 60
+import src.server as dooby_server
 
 
 TF = ["terraform", f"-chdir={ os.path.dirname(os.path.abspath(__file__))}/aws"]
-ec2 = ("sudo apt-get update -q && sudo apt-get install -yq python3-venv git && "
-    "python3 -m venv ~/venv && "
-    "~/venv/bin/pip install -q torch --index-url https://download.pytorch.org/whl/cpu && "
-    "git clone -q https://github.com/uhhmeya/ameyaSAVE.git ~/ameyaSAVE && "
-    "cd ~/ameyaSAVE && exec ~/venv/bin/python -u src/main.py {node_id}")
 
-def start_main(node_id, ip):
-    ssh = ["ssh", "-i", "~/.ssh/ameyasave", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null"]
-    host = f"ubuntu@{ip}"
-    while subprocess.run([*ssh, host, "cloud-init status --wait"], capture_output=True).returncode == 255:
-        time.sleep(5)
-    return subprocess.Popen([*ssh, "-R", f"{server.PORT}:localhost:{server.PORT}", host, ec2.format(node_id=node_id)])
 
+def run_main(node_id, ip, master):
+    return subprocess.Popen([
+        "ssh", "-i", "~/.ssh/ameyasave",
+        "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+        "-R", f"{dooby_server.PORT}:localhost:{dooby_server.PORT}",
+        f"ubuntu@{ip}",
+        "sudo apt-get update -q && sudo apt-get install -yq python3-venv git && "
+        "python3 -m venv ~/venv && "
+        "~/venv/bin/pip install -q torch --index-url https://download.pytorch.org/whl/cpu && "
+        "git clone -q https://github.com/uhhmeya/ameyaSAVE.git ~/ameyaSAVE && "
+        f"cd ~/ameyaSAVE && exec ~/venv/bin/python -u src/main.py {node_id} {master}",
+    ])
 
 def main():
 
-    # prepares auto shutdown
-    signal.signal(signal.SIGALRM, signal.default_int_handler)
-    signal.alarm(_20min)
-
     try:
 
-        # creates the ec2s
         subprocess.run([*TF, "init", "-input=false"], check=True)
         subprocess.run([*TF, "apply", "-auto-approve", "-input=false"], check=True)
 
-        ips = json.loads(subprocess.run([*TF,
-                                         "output", "-json", "public_ips"], check=True, capture_output=True,).stdout)
+        ips = json.loads(subprocess.run([*TF,"output", "-json", "public_ips"], check=True, capture_output=True,).stdout)
+        leader = json.loads(subprocess.run([*TF,"output", "-json", "master"], check=True, capture_output=True,).stdout)
+        dooby_server.start()
 
-        server.start()
+        runs = []
+        for id, ip in enumerate(ips):
+            r = run_main(id, ip, leader)
+            runs.append(r)
 
-        runs = [start_main(node_id, ip) for node_id, ip in enumerate(ips)]
-        for run in runs: run.wait()
+        for r in runs:
+            r.wait()
 
     finally:
-        signal.alarm(0)
+
         print("destroying...")
         subprocess.run([*TF, "destroy", "-auto-approve", "-input=false"])
 
