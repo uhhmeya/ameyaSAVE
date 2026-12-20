@@ -10,31 +10,23 @@ num_nodes = 5
 leader = sys.argv[2]
 relay = socket.create_connection(("127.0.0.1", 9999))
 
+SLICE_LEN = model.CONTEXT_LEN
+BATCH_SIZE = 32
+STEPS = 3000
+EVAL_BATCHES = 20
+
+
+def get_batch(data):
+    starts = torch.randint(len(data) - SLICE_LEN - 1, (BATCH_SIZE,))
+    batch = torch.stack([data[s : s + SLICE_LEN] for s in starts])
+    targets = torch.stack([data[s + 1 : s + SLICE_LEN + 1] for s in starts])
+    return batch, targets
+
+
 @torch.no_grad()
 def get_loss(weights, data):
-    num_batches = 20
-    losses = [model.compute_loss(weights, *get_batch(data)).item() for _ in range(num_batches)]
+    losses = [model.compute_loss(weights, *get_batch(data)).item() for _ in range(EVAL_BATCHES)]
     return sum(losses) / len(losses)
-def get_batch(data):
-    batch_size = 32
-    starts = torch.randint(len(data) - model.CONTEXT_LEN - 1, (batch_size,))
-    inputs = torch.stack([data[s : s + model.CONTEXT_LEN] for s in starts])
-    targets = torch.stack([data[s + 1 : s + model.CONTEXT_LEN + 1] for s in starts])
-    return inputs, targets
-def train(weights, train_data):
-
-    steps = 3000
-    optimizer = model.make_optimizer(weights)
-
-    for step in range(steps):
-        inputs, targets = get_batch(train_data)
-        loss = model.compute_loss(weights, inputs, targets)
-        optimizer.zero_grad()
-        loss.backward()
-        for p in model.parameters(weights):
-            dist.all_reduce(p.grad)
-            p.grad /= num_nodes
-        optimizer.step()
 
 def main():
     dist.init_process_group("gloo", init_method=f"tcp://{leader}:29500", rank=id, world_size=num_nodes)
@@ -50,8 +42,21 @@ def main():
     weights = model.init_weights(num_chars)
     torch.manual_seed(id)
 
+
     start = time.time()
-    train(weights, train_data)
+
+    # train
+    optimizer = model.make_optimizer(weights)
+    for step in range(STEPS):
+        batch, targets = get_batch(train_data)
+        loss = model.compute_loss(weights, batch, targets)
+        optimizer.zero_grad()
+        loss.backward()
+        for p in model.parameters(weights):
+            dist.all_reduce(p.grad)
+            p.grad /= num_nodes
+        optimizer.step()
+
     elapsed = time.time() - start
 
     train_loss = get_loss(weights, train_data)
@@ -63,7 +68,6 @@ def main():
 
     dist.destroy_process_group()
 
+
 if __name__ == "__main__":
     main()
-
-
