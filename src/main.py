@@ -14,6 +14,12 @@ SLICE_LEN = model.CONTEXT_LEN
 BATCH_SIZE = 32
 STEPS = 3000
 EVAL_BATCHES = 20
+SAMPLE_CHARS = 500
+
+
+def pr(msg):
+    for line in msg.strip().splitlines():
+        relay.sendall(f"{id} ~ {line}\n".encode())
 
 
 def get_batch(data):
@@ -42,7 +48,6 @@ def main():
     weights = model.init_weights(num_chars)
     torch.manual_seed(id)
 
-
     start = time.time()
 
     # train
@@ -59,12 +64,18 @@ def main():
 
     elapsed = time.time() - start
 
+    # test
     train_loss = get_loss(weights, train_data)
     val_loss = get_loss(weights, val_data)
     checksum = sum(p.sum().item() for p in model.parameters(weights))
 
-    relay.sendall(f"node {id}: train loss {train_loss:.3f} | val loss {val_loss:.3f} | {elapsed:.0f}s | checksum {checksum:.6f}\n".encode())
-    relay.sendall(f"{model.generate(weights, decode, 500)}\n".encode())
+    pr(f"train loss = {train_loss:.3f}")
+    pr(f"val loss = {val_loss:.3f}")
+    pr(f"time = {elapsed:.0f}s")
+    pr(f"checksum = {checksum:.6f}")
+
+    sample_text = model.generate(weights, decode, SAMPLE_CHARS)
+    pr(sample_text)
 
     dist.destroy_process_group()
 
