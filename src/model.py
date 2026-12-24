@@ -1,11 +1,5 @@
-import os
-import urllib.request
-
 import torch
 import torch.nn.functional as F
-
-DATA_URL = "https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt"
-DATA_FILE = "input.txt"
 
 CONTEXT_LEN = 64
 EMBED_DIM = 128
@@ -13,12 +7,6 @@ NUM_HEADS = 4
 NUM_LAYERS = 4
 LEARNING_RATE = 3e-4
 
-def load_text():
-    if not os.path.exists(DATA_FILE):
-        print("downloading Shakespeare...")
-        urllib.request.urlretrieve(DATA_URL, DATA_FILE)
-    with open(DATA_FILE, encoding="utf-8") as f:
-        return f.read()
 def make_tokenizer(text):
     chars = sorted(set(text))
     char_to_id = {c: i for i, c in enumerate(chars)}
@@ -30,8 +18,6 @@ def make_tokenizer(text):
         return "".join(chars[i] for i in ids)
 
     return encode, decode, len(chars)
-
-
 def init_weights(vocab_size):
     d = EMBED_DIM
 
@@ -67,7 +53,6 @@ def parameters(weights):
         tensors.extend(layer.values())
     tensors += [weights["final_norm_w"], weights["final_norm_b"], weights["out_w"], weights["out_b"]]
     return tensors
-
 
 def attention(x, p):
     batch, length, d = x.shape

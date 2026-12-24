@@ -1,6 +1,8 @@
+import os
 import socket
 import sys
 import time
+import urllib.request
 import torch
 import torch.distributed as dist
 import model
@@ -10,9 +12,12 @@ num_nodes = 5
 leader = sys.argv[2]
 relay = socket.create_connection(("127.0.0.1", 9999))
 
+DATA_URL = "https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt"
+DATA_FILE = "input.txt"
+
 SLICE_LEN = model.CONTEXT_LEN
 BATCH_SIZE = 32
-STEPS = 3000
+STEPS = 200
 EVAL_BATCHES = 20
 SAMPLE_CHARS = 500
 
@@ -20,6 +25,16 @@ SAMPLE_CHARS = 500
 def pr(msg):
     for line in msg.strip().splitlines():
         relay.sendall(f"{id} ~ {line}\n".encode())
+
+
+def sr(msg):
+    relay.sendall(f"sr ~ {msg}\n".encode())
+
+
+def load_text():
+    sr("downloading shakespeare")
+    with urllib.request.urlopen(DATA_URL) as response:
+        return response.read().decode("utf-8")
 
 
 def get_batch(data):
@@ -37,7 +52,7 @@ def get_loss(weights, data):
 def main():
     dist.init_process_group("gloo", init_method=f"tcp://{leader}:29500", rank=id, world_size=num_nodes)
 
-    text = model.load_text()
+    text = load_text()
     encode, decode, num_chars = model.make_tokenizer(text)
     data = torch.tensor(encode(text), dtype=torch.long)
     spl = int(0.9 * len(data))
@@ -61,6 +76,8 @@ def main():
             dist.all_reduce(p.grad)
             p.grad /= num_nodes
         optimizer.step()
+        if (step + 1) % 10 == 0:
+            sr(f"{step + 1} steps done")
 
     elapsed = time.time() - start
 

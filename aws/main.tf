@@ -59,9 +59,8 @@ resource "aws_instance" "node" {
   vpc_security_group_ids = [aws_security_group.nodes.id]
   key_name               = aws_key_pair.main.key_name
 
-  # auto shutdown
-  instance_initiated_shutdown_behavior = "terminate"
-  user_data                            = "#!/bin/bash\nshutdown -h +25"
+  # backstop: each server shuts itself down 25 minutes after boot
+  user_data = "#!/bin/bash\nshutdown -h +25"
 
   instance_market_options {
     market_type = "spot"
