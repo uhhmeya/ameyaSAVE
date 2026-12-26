@@ -1,7 +1,7 @@
+import json
 import os
 import socket
 import sys
-import time
 import urllib.request
 import torch
 import torch.distributed as dist
@@ -21,28 +21,19 @@ STEPS = 200
 EVAL_BATCHES = 20
 SAMPLE_CHARS = 500
 
-
-def pr(msg):
-    for line in msg.strip().splitlines():
-        relay.sendall(f"{id} ~ {line}\n".encode())
-
-
-def sr(msg):
-    relay.sendall(f"sr ~ {msg}\n".encode())
-
+def send(msg_type, msg):
+    relay.sendall(f"{json.dumps([msg_type, id, msg])}\n".encode())
 
 def load_text():
-    sr("downloading shakespeare")
+    send("group", "downloading shakespeare")
     with urllib.request.urlopen(DATA_URL) as response:
         return response.read().decode("utf-8")
-
 
 def get_batch(data):
     starts = torch.randint(len(data) - SLICE_LEN - 1, (BATCH_SIZE,))
     batch = torch.stack([data[s : s + SLICE_LEN] for s in starts])
     targets = torch.stack([data[s + 1 : s + SLICE_LEN + 1] for s in starts])
     return batch, targets
-
 
 @torch.no_grad()
 def get_loss(weights, data):
@@ -63,8 +54,6 @@ def main():
     weights = model.init_weights(num_chars)
     torch.manual_seed(id)
 
-    start = time.time()
-
     # train
     optimizer = model.make_optimizer(weights)
     for step in range(STEPS):
@@ -77,22 +66,14 @@ def main():
             p.grad /= num_nodes
         optimizer.step()
         if (step + 1) % 10 == 0:
-            sr(f"{step + 1} steps done")
-
-    elapsed = time.time() - start
+            send("group", f"{step + 1} steps done")
 
     # test
+    torch.manual_seed(0)
     train_loss = get_loss(weights, train_data)
     val_loss = get_loss(weights, val_data)
-    checksum = sum(p.sum().item() for p in model.parameters(weights))
-
-    pr(f"train loss = {train_loss:.3f}")
-    pr(f"val loss = {val_loss:.3f}")
-    pr(f"time = {elapsed:.0f}s")
-    pr(f"checksum = {checksum:.6f}")
-
-    sample_text = model.generate(weights, decode, SAMPLE_CHARS)
-    pr(sample_text)
+    output = model.generate(weights, decode, SAMPLE_CHARS)
+    send("output", [train_loss, val_loss, output.strip()])
 
     dist.destroy_process_group()
 

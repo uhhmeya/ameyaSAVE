@@ -1,7 +1,7 @@
 import json
 import os
 import subprocess
-import time
+
 
 import src.relay as relay
 
@@ -15,10 +15,10 @@ def run_main(id, ip, leader):
         "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
         "-R", f"{relay.PORT}:localhost:{relay.PORT}",
         f"ubuntu@{ip}",
-        "sudo apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq python3-venv git && "
+        "{ sudo apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq python3-venv git && "
         "python3 -m venv ~/venv && "
         "~/venv/bin/pip install -q torch --index-url https://download.pytorch.org/whl/cpu && "
-        "git clone -q https://github.com/uhhmeya/ameyaSAVE.git ~/ameyaSAVE && "
+        "git clone -q https://github.com/uhhmeya/ameyaSAVE.git ~/ameyaSAVE; } > ~/setup.log 2>&1 || { cat ~/setup.log >&2; exit 1; }; "
         f"cd ~/ameyaSAVE && exec ~/venv/bin/python -u -W ignore src/main.py {id} {leader}",
     ], stdout=subprocess.DEVNULL)
 
